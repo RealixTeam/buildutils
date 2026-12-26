@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew update
-          brew install gmp mpfr libmpc texinfo bison flex wget
+          brew install gmp mpfr libmpc texinfo bison flex wget binutils
 
       - name: Download & Extract Source
         run: |
@@ -69,7 +69,8 @@ jobs:
             --target=${TARGET} \
             --prefix=/opt/${TARGET} \
             --disable-nls \
-            --disable-werror
+            --disable-werror \
+            CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0"
           make -j${JOBS}
           make install
 
@@ -93,13 +94,30 @@ jobs:
             --disable-nls \
             --enable-languages=c,c++ \
             --without-headers \
-            --with-static-standard-libraries \
+            --disable-werror \
+            CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0" \
             ${EXTRA_ARGS}
 
           make all-gcc -j${JOBS}
-          make all-target-libgcc -j${JOBS}
+          make all-target-libgcc -j${JOBS} CFLAGS_FOR_TARGET="-O2 -g0"
           make install-gcc
           make install-target-libgcc
+
+      - name: Strip binaries
+        run: |
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            STRIP="strip"
+          else
+            STRIP="gstrip"
+          fi
+
+          find /opt/${TARGET} -type f -executable -exec ${STRIP} --strip-unneeded {} \; 2>/dev/null || true
+          find /opt/${TARGET} -type f -name '*.a' -exec ${STRIP} --strip-debug {} \; 2>/dev/null || true
+
+      - name: Diagnose size
+        run: |
+          du -sh /opt/${TARGET}
+          find /opt/${TARGET} -type f -exec du -h {} + | sort -rh | head -15
 
       - name: Pack Toolchain
         run: |
